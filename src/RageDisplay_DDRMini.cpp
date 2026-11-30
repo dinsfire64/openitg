@@ -51,7 +51,9 @@ bool GetGLFormat( RageDisplay::RagePixelFormat pf, GLFormat &out )
 }
 
 map<GLuint, RageDisplay::RagePixelFormat> g_TextureFormats;
-bool g_SphereEnvironmentMapping = false;
+int g_ActiveTextureUnit = 0;
+int g_NumTextureUnits = 1;
+bool g_SphereEnvironmentMapping[MAX_TEXTURE_UNITS] = { false, false };
 
 void GenerateSphereMapTexcoords( const RageVector3 *positions,
 	const RageVector3 *normals, int count, vector<RageVector2> &texcoords )
@@ -137,7 +139,13 @@ void SetupVertices( const RageSpriteVertex *vertices, int count )
 
 	glVertexPointer( 3, GL_FLOAT, 0, &positions[0] );
 	glNormalPointer( GL_FLOAT, 0, &normals[0] );
-	glTexCoordPointer( 2, GL_FLOAT, 0, &texcoords[0] );
+	for( int unit = 0; unit < g_NumTextureUnits; ++unit )
+	{
+		glClientActiveTexture( GL_TEXTURE0+unit );
+		glEnableClientState( GL_TEXTURE_COORD_ARRAY );
+		glTexCoordPointer( 2, GL_FLOAT, 0, &texcoords[0] );
+	}
+	glClientActiveTexture( GL_TEXTURE0 );
 	glColorPointer( 4, GL_UNSIGNED_BYTE, 0, &colors[0] );
 }
 
@@ -179,10 +187,30 @@ public:
 		glVertexPointer( 3, GL_FLOAT, 0, &m_Positions[0] );
 		glNormalPointer( GL_FLOAT, 0, &m_Normals[0] );
 		bool restoreTextureMatrix = false;
-		if( g_SphereEnvironmentMapping )
-		{
+		if( g_SphereEnvironmentMapping[0] ||
+			(g_NumTextureUnits > 1 && g_SphereEnvironmentMapping[1]) )
 			GenerateSphereMapTexcoords( &m_Positions[0], &m_Normals[0],
 				m_Positions.size(), m_SphereTexcoords );
+		glClientActiveTexture( GL_TEXTURE0 );
+		glEnableClientState( GL_TEXTURE_COORD_ARRAY );
+		glTexCoordPointer( 2, GL_FLOAT, 0, &m_Texcoords[0] );
+
+		if( g_NumTextureUnits > 1 && g_SphereEnvironmentMapping[1] )
+		{
+			glClientActiveTexture( GL_TEXTURE1 );
+			glEnableClientState( GL_TEXTURE_COORD_ARRAY );
+			glTexCoordPointer( 2, GL_FLOAT, 0, &m_SphereTexcoords[0] );
+		}
+		else if( g_NumTextureUnits > 1 )
+		{
+			glClientActiveTexture( GL_TEXTURE1 );
+			glEnableClientState( GL_TEXTURE_COORD_ARRAY );
+			glTexCoordPointer( 2, GL_FLOAT, 0, &m_Texcoords[0] );
+		}
+		glClientActiveTexture( GL_TEXTURE0 );
+
+		if( g_SphereEnvironmentMapping[0] )
+		{
 			glTexCoordPointer( 2, GL_FLOAT, 0, &m_SphereTexcoords[0] );
 		}
 		else if( info.bNeedsTextureMatrixScale )
@@ -191,7 +219,9 @@ public:
 			 * per-vertex texture-matrix scale on the CPU, then draw with an
 			 * identity texture matrix so the translation is not applied twice. */
 			GLfloat matrix[16];
+			glActiveTexture( GL_TEXTURE0 );
 			glGetFloatv( GL_TEXTURE_MATRIX, matrix );
+			glActiveTexture( GL_TEXTURE0+g_ActiveTextureUnit );
 			m_TransformedTexcoords.resize( m_Texcoords.size() );
 			for( unsigned i = 0; i < m_Texcoords.size(); ++i )
 			{
@@ -205,9 +235,11 @@ public:
 				m_TransformedTexcoords[i].y = transformedV*scaleV + v*(1-scaleV);
 			}
 			glTexCoordPointer( 2, GL_FLOAT, 0, &m_TransformedTexcoords[0] );
+			glActiveTexture( GL_TEXTURE0 );
 			glMatrixMode( GL_TEXTURE );
 			glPushMatrix();
 			glLoadIdentity();
+			glActiveTexture( GL_TEXTURE0+g_ActiveTextureUnit );
 			glMatrixMode( GL_MODELVIEW );
 			restoreTextureMatrix = true;
 		}
@@ -218,8 +250,10 @@ public:
 			&m_Triangles[info.iTriangleStart] );
 		if( restoreTextureMatrix )
 		{
+			glActiveTexture( GL_TEXTURE0 );
 			glMatrixMode( GL_TEXTURE );
 			glPopMatrix();
+			glActiveTexture( GL_TEXTURE0+g_ActiveTextureUnit );
 			glMatrixMode( GL_MODELVIEW );
 		}
 		glEnableClientState( GL_COLOR_ARRAY );
@@ -236,7 +270,8 @@ private:
 };
 }
 
-RageDisplay_DDRMini::RageDisplay_DDRMini(): m_Window(NULL), m_Context(NULL)
+RageDisplay_DDRMini::RageDisplay_DDRMini():
+	m_Window(NULL), m_Context(NULL), m_NumTextureUnits(1)
 {
 	LOG->MapLog( "renderer", "Current renderer: DDR Mini GLES" );
 }
@@ -288,6 +323,10 @@ CString RageDisplay_DDRMini::TryVideoMode( VideoModeParams params, bool &newDevi
 	glEnableClientState( GL_COLOR_ARRAY );
 	glEnableClientState( GL_TEXTURE_COORD_ARRAY );
 	glEnableClientState( GL_NORMAL_ARRAY );
+	GLint textureUnits = 1;
+	glGetIntegerv( GL_MAX_TEXTURE_UNITS, &textureUnits );
+	m_NumTextureUnits = std::max( 1, std::min( int(textureUnits), MAX_TEXTURE_UNITS ) );
+	g_NumTextureUnits = m_NumTextureUnits;
 	SetDefaultRenderStates();
 
 	LOG->Info( "DDR Mini SDL video driver: %s", SDL_GetCurrentVideoDriver() );
@@ -295,6 +334,7 @@ CString RageDisplay_DDRMini::TryVideoMode( VideoModeParams params, bool &newDevi
 	LOG->Info( "DDR Mini GLES renderer: %s", glGetString(GL_RENDERER) );
 	LOG->Info( "DDR Mini GLES version: %s", glGetString(GL_VERSION) );
 	LOG->Info( "DDR Mini GLES max texture size: %d", GetMaxTextureSize() );
+	LOG->Info( "DDR Mini GLES texture units: %d", m_NumTextureUnits );
 	return "";
 }
 
@@ -340,7 +380,13 @@ void RageDisplay_DDRMini::SendMatrices()
 	RageMatrixMultiply( &modelView, GetViewTop(), GetWorldTop() );
 	glMatrixMode( GL_PROJECTION ); glLoadMatrixf( (const float*)&projection );
 	glMatrixMode( GL_MODELVIEW ); glLoadMatrixf( (const float*)&modelView );
-	glMatrixMode( GL_TEXTURE ); glLoadMatrixf( (const float*)GetTextureTop() );
+	for( int unit = 0; unit < m_NumTextureUnits; ++unit )
+	{
+		glActiveTexture( GL_TEXTURE0+unit );
+		glMatrixMode( GL_TEXTURE );
+		glLoadMatrixf( (const float*)GetTextureTop() );
+	}
+	glActiveTexture( GL_TEXTURE0+g_ActiveTextureUnit );
 	glMatrixMode( GL_MODELVIEW );
 }
 
@@ -449,10 +495,23 @@ void RageDisplay_DDRMini::DeleteTexture( unsigned handle )
 	if( texture ) glDeleteTextures( 1, &texture );
 }
 
-void RageDisplay_DDRMini::ClearAllTextures() { glBindTexture(GL_TEXTURE_2D,0); glDisable(GL_TEXTURE_2D); }
+void RageDisplay_DDRMini::ClearAllTextures()
+{
+	for( int unit = 0; unit < m_NumTextureUnits; ++unit )
+	{
+		glActiveTexture( GL_TEXTURE0+unit );
+		glBindTexture( GL_TEXTURE_2D, 0 );
+		glDisable( GL_TEXTURE_2D );
+		g_SphereEnvironmentMapping[unit] = false;
+	}
+	g_ActiveTextureUnit = 0;
+	glActiveTexture( GL_TEXTURE0 );
+}
 void RageDisplay_DDRMini::SetTexture( int unit, RageTexture *texture )
 {
-	if( unit != 0 ) return;
+	if( unit < 0 || unit >= m_NumTextureUnits ) return;
+	g_ActiveTextureUnit = unit;
+	glActiveTexture( GL_TEXTURE0+unit );
 	if( texture ) { glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D,texture->GetTexHandle()); }
 	else glDisable(GL_TEXTURE_2D);
 }
@@ -520,7 +579,22 @@ void RageDisplay_DDRMini::SetMaterial( const RageColor &e,const RageColor &a,con
 		glColor4f( color.r, color.g, color.b, d.a );
 	}
 }
-void RageDisplay_DDRMini::SetLighting( bool enabled ) { if(enabled)glEnable(GL_LIGHTING);else glDisable(GL_LIGHTING); }
+void RageDisplay_DDRMini::SetLighting( bool enabled )
+{
+	/* Actor zoom is part of the model-view transform.  Without normalization,
+	 * even a uniform scale changes the length of submitted normals and makes
+	 * fixed-function lighting brighter or darker according to the actor's zoom. */
+	if( enabled )
+	{
+		glEnable( GL_NORMALIZE );
+		glEnable( GL_LIGHTING );
+	}
+	else
+	{
+		glDisable( GL_LIGHTING );
+		glDisable( GL_NORMALIZE );
+	}
+}
 void RageDisplay_DDRMini::SetLightOff( int index ) { glDisable(GL_LIGHT0+index); }
 void RageDisplay_DDRMini::SetLightDirectional( int index,const RageColor &a,const RageColor &d,const RageColor &s,const RageVector3 &dir )
 {
@@ -545,7 +619,7 @@ void RageDisplay_DDRMini::SetSphereEnvironmentMapping( bool enabled )
 	/* GLES 1.1 omits desktop OpenGL's sphere-map texture coordinate
 	 * generation.  Compiled model geometry generates equivalent coordinates
 	 * on the CPU when this flag is active. */
-	g_SphereEnvironmentMapping = enabled;
+	g_SphereEnvironmentMapping[g_ActiveTextureUnit] = enabled;
 }
 void RageDisplay_DDRMini::SetLineWidth( float width ) { glLineWidth(width); }
 

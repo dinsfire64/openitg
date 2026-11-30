@@ -431,9 +431,13 @@ void Model::DrawPrimitives()
 					/* go */
 					DrawMesh( i );
 
-					// Turn off Environment mapping on tex unit 0.  Is there a better way to reset?
+					/* SetTexture(1) above leaves texture unit 1 active.  Reset it before
+					 * returning to unit 0 so the additive texture cannot leak into the
+					 * next mesh or Actor. */
+					DISPLAY->SetSphereEnvironmentMapping( false );
+					DISPLAY->SetTexture( 1, NULL );
 					DISPLAY->SetTexture( 0, NULL );
-					DISPLAY->SetSphereEnvironmentMapping( 0 );
+					DISPLAY->SetSphereEnvironmentMapping( false );
 				}
 
 				if( vTexTranslate.x != 0  ||  vTexTranslate.y != 0 )

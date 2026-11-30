@@ -422,7 +422,11 @@ void BGAnimationLayer::LoadFromNode( const CString& sDir, const XNode* pNode )
 	}
 
 	pNode->GetAttrValue( "FOV", m_fFOV );
-	pNode->GetAttrValue( "Lighting", m_bLighting );
+	/* BGAnimationLayer has its own node loader, so ActorFrame::LoadFromNode does
+	 * not get a chance to mark lighting as an explicit override.  Without this,
+	 * Lighting=1 is parsed but ActorFrame never enables the renderer's lighting
+	 * state for the layer. */
+	m_bOverrideLighting = pNode->GetAttrValue( "Lighting", m_bLighting );
 	pNode->GetAttrValue( "TexCoordVelocityX", m_fTexCoordVelocityX );
 	pNode->GetAttrValue( "TexCoordVelocityY", m_fTexCoordVelocityY );
 	pNode->GetAttrValue( "DrawCond", m_sDrawCond );

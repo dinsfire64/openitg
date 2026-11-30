@@ -27,7 +27,7 @@ public:
 	void UpdateTexture( unsigned handle, RageSurface *img, int x, int y, int width, int height );
 	void DeleteTexture( unsigned handle );
 	void ClearAllTextures();
-	int GetNumTextureUnits() { return 1; }
+	int GetNumTextureUnits() { return m_NumTextureUnits; }
 	void SetTexture( int unit, RageTexture *texture );
 	void SetTextureModeModulate();
 	void SetTextureModeGlow();
@@ -72,6 +72,7 @@ private:
 	SDL_Window *m_Window;
 	SDL_GLContext m_Context;
 	VideoModeParams m_Params;
+	int m_NumTextureUnits;
 };
 
 #endif
