@@ -15,6 +15,7 @@
 #include "RageSurface.h"
 #include "RageSurfaceUtils.h"
 #include "RageTexture.h"
+#include "RageTextureManager.h"
 #include "StepMania.h"
 
 namespace
@@ -295,7 +296,18 @@ CString RageDisplay_DDRMini::Init( VideoModeParams params )
 
 CString RageDisplay_DDRMini::TryVideoMode( VideoModeParams params, bool &newDevice )
 {
-	if( m_Context ) { g_TextureFormats.clear(); SDL_GL_DeleteContext(m_Context); m_Context=NULL; }
+	if( m_Context )
+	{
+		/* Texture names belong to the context that created them.  Clear the
+		 * texture objects' stale names before creating a replacement context;
+		 * otherwise ReloadAll() can delete newly allocated names when GL reuses
+		 * an old numeric ID. */
+		if( TEXTUREMAN )
+			TEXTUREMAN->InvalidateTextures();
+		g_TextureFormats.clear();
+		SDL_GL_DeleteContext( m_Context );
+		m_Context = NULL;
+	}
 	if( m_Window ) { SDL_DestroyWindow(m_Window); m_Window=NULL; }
 
 	SDL_GL_SetAttribute( SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES );
