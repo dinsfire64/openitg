@@ -199,7 +199,9 @@ ArchHooks = arch/ArchHooks/ArchHooks.cpp arch/ArchHooks/ArchHooks.h
 InputHandler = arch/InputHandler/InputHandler.cpp arch/InputHandler/InputHandler.h \
 		arch/InputHandler/InputHandler_MonkeyKeyboard.cpp arch/InputHandler/InputHandler_MonkeyKeyboard.h \
 		arch/InputHandler/InputHandler_PIUIO_Helper.h \
-		arch/InputHandler/InputHandler_PIUIO_Helper.cpp
+		arch/InputHandler/InputHandler_PIUIO_Helper.cpp \
+		arch/InputHandler/InputHandler_snek.h \
+		arch/InputHandler/InputHandler_snek.cpp
 
 if DDRMINI
 InputHandler += arch/InputHandler/InputHandler_DDRMini_SDL.cpp \
@@ -221,9 +223,7 @@ InputHandler += arch/InputHandler/InputHandler_PIUIO.h \
 		arch/InputHandler/InputHandler_P3IO.h \
 		arch/InputHandler/InputHandler_P3IO.cpp \
 		arch/InputHandler/InputHandler_PIUIOBTN.h \
-		arch/InputHandler/InputHandler_PIUIOBTN.cpp \
-		arch/InputHandler/InputHandler_snek.h \
-		arch/InputHandler/InputHandler_snek.cpp
+		arch/InputHandler/InputHandler_PIUIOBTN.cpp
 endif
 
 MovieTexture = arch/MovieTexture/MovieTexture.cpp arch/MovieTexture/MovieTexture.h \

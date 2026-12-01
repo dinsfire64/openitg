@@ -154,7 +154,10 @@ bool ScreenArcadeStart::LoadHandler()
 {
 #if defined(DDRMINI)
 	LOG->Info( "ScreenArcadeStart: skipping legacy I/O board probe for DDR Mini bootstrap" );
-	DiagnosticsUtil::SetInputType( "DDR Mini Bootstrap" );
+	/* Input handlers are created before this screen.  Keep the more specific
+	 * type reported by Snek when it successfully opened. */
+	if( DiagnosticsUtil::GetInputType() == "" )
+		DiagnosticsUtil::SetInputType( "DDR Mini Bootstrap" );
 	return true;
 #else
 	// this makes it so much easier to keep track of. --Vyhd
